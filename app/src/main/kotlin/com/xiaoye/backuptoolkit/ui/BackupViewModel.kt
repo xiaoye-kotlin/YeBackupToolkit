@@ -241,6 +241,25 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
         }
     }
 
+    /** 批量导出所选版本，每个包都自带工具箱 APK 与私有数据，输出到公共 Download 目录。 */
+    fun exportSelectedVersions() {
+        val keys = selectedVersions.value.toList()
+        if (keys.isEmpty()) { showToast("请先勾选要导出的版本"); return }
+        val versions = allVersions().filter { (pkg, v) -> "$pkg|${v.id}" in keys }
+        runTask("批量导出 ${versions.size} 个版本") {
+            var ok = 0; var fail = 0
+            for ((i, v) in versions.withIndex()) {
+                if (job?.isActive == false) break
+                progress.value = progress.value + TaskProgress("batch_exp", "批量导出", "处理中", i, versions.size, v.second.appLabel)
+                val r = repo.exportVersion(v.second.packageName, v.second.id, toolboxApkPath)
+                if (r.isSuccess) ok++ else fail++
+            }
+            clearVersionSelection()
+            progress.value = progress.value.filter { it.id != "batch_exp" }
+            showToast("导出完成：成功 $ok，失败 $fail · 文件在 Download/YeBackupToolkit")
+        }
+    }
+
     fun editNote(version: BackupVersion) { noteEditor.value = version }
     fun saveNote(text: String) {
         val v = noteEditor.value ?: return

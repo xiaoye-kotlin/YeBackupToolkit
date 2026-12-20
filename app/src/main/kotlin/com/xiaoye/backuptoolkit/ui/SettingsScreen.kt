@@ -27,7 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.xiaoye.yeui.YeButton
 import com.xiaoye.yeui.YeButtonStyle
 import com.xiaoye.yeui.YeCaption
 import com.xiaoye.yeui.YeCard
@@ -53,7 +52,6 @@ fun SettingsScreen(vm: BackupViewModel, onPickImport: () -> Unit) {
             .padding(horizontal = 16.dp).padding(top = 14.dp, bottom = YeNavClearance),
     ) {
         YeText("设置与诊断", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        YeCaption("按需调整，默认配置已覆盖绝大多数场景")
         Spacer(Modifier.height(8.dp))
 
         YeSectionTitle("Root 与设备")
@@ -66,13 +64,12 @@ fun SettingsScreen(vm: BackupViewModel, onPickImport: () -> Unit) {
                         if (root.available) cs.accentDeep else cs.error,
                     )
                     Spacer(Modifier.weight(1f))
-                    YeButton("重新检测", { vm.recheckRoot() }, style = YeButtonStyle.Secondary, compact = true)
+                    TapButton("重新检测", { vm.recheckRoot() }, style = YeButtonStyle.Secondary, compact = true)
                 }
                 Spacer(Modifier.height(8.dp))
                 YeCaption(root.detail)
                 Spacer(Modifier.height(6.dp))
                 YeCaption("Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · ${android.os.Build.MODEL}")
-                YeCaption("AID 说明：Android 给每个应用分配的 Linux 用户标识（uid，如 u0_a449 = 10449），决定私有目录属主与沙箱身份。恢复原 AID 可保持应用登录态与数据归属不变。")
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -85,7 +82,7 @@ fun SettingsScreen(vm: BackupViewModel, onPickImport: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     YeCaption("可用空间：${fmtSize(free)}")
                     Spacer(Modifier.weight(1f))
-                    YeButton("保存路径", { vm.updateBackupRoot(pathInput) }, compact = true)
+                    TapButton("保存路径", { vm.updateBackupRoot(pathInput) }, compact = true)
                 }
                 Spacer(Modifier.height(6.dp))
                 YeCaption("每个应用位于 <根目录>/AppBackup/<包名>/<版本时间戳>/")
@@ -123,7 +120,7 @@ fun SettingsScreen(vm: BackupViewModel, onPickImport: () -> Unit) {
                     YeCaption("越大越全面，耗时越长（${bo.scanDepth} 层）")
                 }
                 Spacer(Modifier.width(8.dp))
-                YeButton("${bo.scanDepth}", { set { it.copy(scanDepth = if (it.scanDepth >= 8) 3 else it.scanDepth + 1) } },
+                TapButton("${bo.scanDepth}", { set { it.copy(scanDepth = if (it.scanDepth >= 8) 3 else it.scanDepth + 1) } },
                     style = YeButtonStyle.Secondary, compact = true)
             }
         }
@@ -133,9 +130,9 @@ fun SettingsScreen(vm: BackupViewModel, onPickImport: () -> Unit) {
         YeCard {
             SwitchRow("深色主题", "YeUI 深色色板", dark) { vm.setDark(it) }
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
-                YeButton("导入备份包", onPickImport, style = YeButtonStyle.Secondary, compact = true, modifier = Modifier.weight(1f))
+                TapButton("导入备份包", onPickImport, style = YeButtonStyle.Secondary, compact = true, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
-                YeButton("重新加载数据", { vm.refresh() }, style = YeButtonStyle.Secondary, compact = true, modifier = Modifier.weight(1f))
+                TapButton("重新加载数据", { vm.refresh() }, style = YeButtonStyle.Secondary, compact = true, modifier = Modifier.weight(1f))
             }
         }
         Spacer(Modifier.height(8.dp))

@@ -30,7 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xiaoye.yeui.YeButtonStyle
 import com.xiaoye.yeui.YeCaption
+import com.xiaoye.yeui.YeSpinner
 import com.xiaoye.yeui.YeSwitch
 import com.xiaoye.yeui.YeText
 import com.xiaoye.yeui.YeTheme
@@ -88,6 +90,42 @@ fun CheckMark(checked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifi
         contentAlignment = Alignment.Center,
     ) {
         if (checked) YeText("✓", color = cs.onPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** 强回弹按钮：替代 YeButton 的默认弱反馈。 */
+@Composable
+fun TapButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    style: YeButtonStyle = YeButtonStyle.Primary,
+    enabled: Boolean = true,
+    compact: Boolean = false,
+    loading: Boolean = false,
+) {
+    val cs = YeTheme.colors
+    val (bg, fg) = when (style) {
+        YeButtonStyle.Primary -> if (enabled) cs.primary to cs.onPrimary else cs.outline.copy(alpha = 0.45f) to cs.onSurfaceVariantSummary
+        YeButtonStyle.Secondary -> cs.surfaceContainer to cs.primary
+        YeButtonStyle.Ghost -> Color.Transparent to cs.primary
+        YeButtonStyle.Danger -> if (enabled) cs.error to cs.onError else cs.errorContainer to cs.error
+        YeButtonStyle.DangerGhost -> cs.errorContainer to cs.error
+    }
+    Row(
+        modifier
+            .clip(RoundedCornerShape(if (compact) 10.dp else 12.dp))
+            .background(bg)
+            .bouncyClick(enabled = enabled && !loading, scale = 0.88f, onClick = onClick)
+            .padding(horizontal = if (compact) 14.dp else 18.dp, vertical = if (compact) 7.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        if (loading) {
+            YeSpinner(Modifier.size(15.dp), color = fg)
+            Spacer(Modifier.width(7.dp))
+        }
+        YeText(text, color = fg, fontSize = if (compact) 12.sp else 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

@@ -28,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.xiaoye.yeui.YeButton
 import com.xiaoye.yeui.YeButtonStyle
 import com.xiaoye.yeui.YeCaption
 import com.xiaoye.yeui.YeCard
@@ -52,10 +51,9 @@ fun TasksScreen(vm: BackupViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 YeText("任务与日志", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                YeCaption("备份与恢复过程实时可见")
             }
-            if (busy) YeButton("取消", { vm.cancel() }, style = YeButtonStyle.DangerGhost, compact = true)
-            else YeButton("刷新", { vm.refresh() }, style = YeButtonStyle.Secondary, compact = true)
+            if (busy) TapButton("取消", { vm.cancel() }, style = YeButtonStyle.DangerGhost, compact = true)
+            else TapButton("刷新", { vm.refresh() }, style = YeButtonStyle.Secondary, compact = true)
         }
         Spacer(Modifier.height(14.dp))
 
@@ -103,7 +101,7 @@ fun TasksScreen(vm: BackupViewModel) {
                     val isOpen = expanded == log.id
                     YeCard(modifier = Modifier.bouncyEnter(index)) {
                         Column(
-                            Modifier.fillMaxWidth().bouncyClick(scale = 0.99f) {
+                            Modifier.fillMaxWidth().bouncyClick(scale = 0.96f) {
                                 expanded = if (isOpen) null else log.id
                             }.padding(horizontal = 14.dp, vertical = 10.dp),
                         ) {

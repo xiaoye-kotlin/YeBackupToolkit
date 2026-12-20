@@ -18,14 +18,14 @@ import com.xiaoye.yeui.yeRiseEnter
 /** Telegram 风格按压回弹：按下缩小，松手带低阻尼过冲弹回。 */
 fun Modifier.bouncyClick(
     enabled: Boolean = true,
-    scale: Float = 0.94f,
+    scale: Float = 0.90f,
     onClick: () -> Unit,
 ): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val s by animateFloatAsState(
         targetValue = if (pressed && enabled) scale else 1f,
-        animationSpec = spring(dampingRatio = 0.38f, stiffness = 520f, visibilityThreshold = 0.0005f),
+        animationSpec = spring(dampingRatio = 0.30f, stiffness = 620f, visibilityThreshold = 0.0005f),
         label = "bouncyPress",
     )
     this

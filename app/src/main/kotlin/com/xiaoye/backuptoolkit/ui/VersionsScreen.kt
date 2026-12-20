@@ -31,7 +31,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xiaoye.backuptoolkit.model.BackupVersion
 import com.xiaoye.backuptoolkit.model.RestoreOptions
 import com.xiaoye.yeui.YeBottomSheet
-import com.xiaoye.yeui.YeButton
 import com.xiaoye.yeui.YeButtonStyle
 import com.xiaoye.yeui.YeCaption
 import com.xiaoye.yeui.YeCard
@@ -68,8 +67,7 @@ fun VersionsScreen(vm: BackupViewModel, onPickImport: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     YeText("版本快照", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    YeCaption("每个版本独立保存，随时切换恢复")
-                }
+                            }
                 MiniAction("导入") { onPickImport() }
             }
             Spacer(Modifier.height(14.dp))
@@ -115,8 +113,10 @@ fun VersionsScreen(vm: BackupViewModel, onPickImport: () -> Unit) {
                 YeCard(modifier = Modifier.weight(1f)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        YeCaption("已选 ${selected.size} 个版本")
+                        YeCaption("已选 ${selected.size}")
                         Spacer(Modifier.weight(1f))
+                        MiniAction("导出所选") { vm.exportSelectedVersions() }
+                        Spacer(Modifier.width(6.dp))
                         MiniAction("恢复所选", primary = true) {
                             vm.restoreSelectedVersions(vm.restoreOptions.value)
                         }
@@ -131,22 +131,22 @@ fun VersionsScreen(vm: BackupViewModel, onPickImport: () -> Unit) {
         YeCaption("${v.appLabel} · ${v.versionName} · ${formatFullTime(v.createdAt)}")
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            YeButton("改备注", { noteInput = v.note; moreVersion = null; vm.editNote(v) },
+            TapButton("改备注", { noteInput = v.note; moreVersion = null; vm.editNote(v) },
                 style = YeButtonStyle.Secondary, modifier = Modifier.weight(1f))
-            YeButton("对比", { moreVersion = null; vm.compare(v) },
+            TapButton("对比", { moreVersion = null; vm.compare(v) },
                 style = YeButtonStyle.Secondary, modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            YeButton("导出", { moreVersion = null; vm.exportVersion(v) },
+            TapButton("导出", { moreVersion = null; vm.exportVersion(v) },
                 style = YeButtonStyle.Secondary, modifier = Modifier.weight(1f))
-            YeButton("删除", { moreVersion = null; vm.deleteVersion(v) },
+            TapButton("删除", { moreVersion = null; vm.deleteVersion(v) },
                 style = YeButtonStyle.DangerGhost, modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
-        YeButton("一键压缩并分享（含工具箱）", { moreVersion = null; vm.shareVersion(v) }, modifier = Modifier.fillMaxWidth())
+        TapButton("一键压缩并分享（含工具箱）", { moreVersion = null; vm.shareVersion(v) }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
-        YeButton("关闭", { close() }, style = YeButtonStyle.Ghost, modifier = Modifier.fillMaxWidth())
+        TapButton("关闭", { close() }, style = YeButtonStyle.Ghost, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
     }
 
@@ -155,14 +155,14 @@ fun VersionsScreen(vm: BackupViewModel, onPickImport: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         YeTextField(value = noteInput, onValueChange = { noteInput = it }, label = "备注内容", singleLine = false)
         Spacer(Modifier.height(14.dp))
-        YeButton("保存", { close(); vm.saveNote(noteInput) }, modifier = Modifier.fillMaxWidth())
+        TapButton("保存", { close(); vm.saveNote(noteInput) }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
     }
 
     YeBottomSheet(show = compare.isNotBlank(), onDismiss = { vm.compareText.value = "" }, title = "版本对比") { _ ->
         YeText(compare, fontSize = 13.sp)
         Spacer(Modifier.height(12.dp))
-        YeButton("关闭", { vm.compareText.value = "" }, style = YeButtonStyle.Secondary, modifier = Modifier.fillMaxWidth())
+        TapButton("关闭", { vm.compareText.value = "" }, style = YeButtonStyle.Secondary, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
     }
 
@@ -178,7 +178,7 @@ fun VersionsScreen(vm: BackupViewModel, onPickImport: () -> Unit) {
         SwitchRow("保留 SSAID", "减少掉登录与设备指纹变化", o.restoreSsaid) { set { it.copy(restoreSsaid = !it.restoreSsaid) } }
         SwitchRow("恢复前清空数据", "避免旧文件残留", o.clearBeforeRestore) { set { it.copy(clearBeforeRestore = !it.clearBeforeRestore) } }
         Spacer(Modifier.height(12.dp))
-        YeButton("立即恢复", {
+        TapButton("立即恢复", {
             close()
             val opts = vm.restoreOptions.value
             if (opts.restoreAid) {

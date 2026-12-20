@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xiaoye.backuptoolkit.model.AppInfo
 import com.xiaoye.yeui.YeBottomSheet
-import com.xiaoye.yeui.YeButton
 import com.xiaoye.yeui.YeButtonStyle
 import com.xiaoye.yeui.YeCaption
 import com.xiaoye.yeui.YeCard
@@ -64,21 +63,10 @@ fun AppsScreen(vm: BackupViewModel) {
             Modifier.fillMaxSize().padding(horizontal = 16.dp)
                 .padding(top = 14.dp, bottom = YeNavClearance + 64.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    YeText("Ye 备份工具箱", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    YeCaption(
-                        if (root.available) "${root.flavor} 已授权 · AID / SSAID / 私有目录全量"
-                        else "未获取 root 权限，请先在 root 管理器授权",
-                    )
-                }
-                if (root.available) {
-                    YeTag("READY", cs.accent.copy(alpha = 0.14f), cs.accentDeep)
-                }
-            }
+            YeText("Ye 备份工具箱", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
 
-            YeTextField(value = search, onValueChange = { vm.search.value = it }, label = "搜索应用名 / 包名 / AID")
+            YeTextField(value = search, onValueChange = { vm.search.value = it }, label = "搜索应用")
             Spacer(Modifier.height(10.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -157,13 +145,11 @@ fun AppsScreen(vm: BackupViewModel) {
     }
 
     YeBottomSheet(show = noteSheet, onDismiss = { noteSheet = false }, title = "备份所选 · 添加备注") { close ->
-        YeCaption("将为 ${selected.size} 个应用分别创建独立版本，可随时切换恢复。")
-        Spacer(Modifier.height(12.dp))
         YeTextField(value = note, onValueChange = { note = it }, label = "例如：刷机前 / 重要更新前", singleLine = false)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            YeButton("取消", { noteSheet = false }, style = YeButtonStyle.Secondary, modifier = Modifier.weight(1f))
-            YeButton("开始备份", { close(); vm.backupSelected(note); note = "" }, modifier = Modifier.weight(1f), loading = busy)
+            TapButton("取消", { noteSheet = false }, style = YeButtonStyle.Secondary, modifier = Modifier.weight(1f))
+            TapButton("开始备份", { close(); vm.backupSelected(note); note = "" }, modifier = Modifier.weight(1f), loading = busy)
         }
         Spacer(Modifier.height(10.dp))
     }
@@ -179,7 +165,7 @@ fun AppsScreen(vm: BackupViewModel) {
             }
         }
         Spacer(Modifier.height(10.dp))
-        YeButton("关闭", { showExtra = false }, style = YeButtonStyle.Secondary, modifier = Modifier.fillMaxWidth())
+        TapButton("关闭", { showExtra = false }, style = YeButtonStyle.Secondary, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
     }
 }
@@ -221,7 +207,7 @@ private fun AppRow(
     val cs = YeTheme.colors
     YeCard(modifier = Modifier.bouncyEnter(index)) {
         Row(
-            Modifier.fillMaxWidth().bouncyClick(scale = 0.985f) { onOpenVersions() }
+            Modifier.fillMaxWidth().bouncyClick(scale = 0.96f) { onOpenVersions() }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

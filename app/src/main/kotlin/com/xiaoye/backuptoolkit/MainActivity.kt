@@ -133,9 +133,12 @@ private fun RootUI(vm: BackupViewModel, onPickImport: () -> Unit) {
             try {
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                 val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/gzip"
+                    type = "application/octet-stream"
                     putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, file.name)
+                    clipData = android.content.ClipData.newUri(context.contentResolver, "备份包", uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 }
                 context.startActivity(Intent.createChooser(intent, "分享备份包"))
             } catch (t: Throwable) {
