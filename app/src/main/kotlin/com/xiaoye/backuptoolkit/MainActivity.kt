@@ -32,7 +32,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.FileProvider
 import java.io.File
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -125,25 +124,31 @@ private fun RootUI(vm: BackupViewModel, onPickImport: () -> Unit) {
     }
 
     val context = LocalContext.current
-    val sharePath by vm.shareFile.collectAsStateWithLifecycle()
-    androidx.compose.runtime.LaunchedEffect(sharePath) {
-        val path = sharePath ?: return@LaunchedEffect
-        val file = File(path)
-        if (file.exists()) {
-            try {
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                val intent = Intent(Intent.ACTION_SEND).apply {
+    val shareUris by vm.shareFiles.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(shareUris) {
+        if (shareUris.isEmpty()) return@LaunchedEffect
+        try {
+            val uris = shareUris.map { Uri.parse(it) }
+            val intent = if (uris.size == 1) {
+                Intent(Intent.ACTION_SEND).apply {
                     type = "application/octet-stream"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, file.name)
-                    clipData = android.content.ClipData.newUri(context.contentResolver, "备份包", uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    putExtra(Intent.EXTRA_STREAM, uris[0])
+                    clipData = android.content.ClipData.newUri(context.contentResolver, "备份包", uris[0])
                 }
-                context.startActivity(Intent.createChooser(intent, "分享备份包"))
-            } catch (t: Throwable) {
-                vm.showToast("打开系统分享失败：${t.message}")
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "application/octet-stream"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                    clipData = android.content.ClipData.newUri(context.contentResolver, "备份包", uris[0]).apply {
+                        uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) }
+                    }
+                }
             }
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            context.startActivity(Intent.createChooser(intent, "分享备份包"))
+        } catch (t: Throwable) {
+            vm.showToast("打开系统分享失败：${t.message}")
         }
         vm.consumeShare()
     }

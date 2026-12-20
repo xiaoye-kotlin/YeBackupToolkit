@@ -1,7 +1,13 @@
 package com.xiaoye.backuptoolkit.ui
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.drawable.Drawable
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -69,6 +75,7 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
     )
     val toast = MutableStateFlow("")
     val shareFile = MutableStateFlow<String?>(null)
+    val shareFiles = MutableStateFlow<List<String>>(emptyList())
     val confirm = MutableStateFlow<ConfirmRequest?>(null)
     val noteEditor = MutableStateFlow<BackupVersion?>(null)
     val compareText = MutableStateFlow("")
@@ -159,7 +166,10 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
 
     fun showToast(msg: String) { toast.value = msg }
     fun consumeToast() { toast.value = "" }
-    fun consumeShare() { shareFile.value = null }
+    fun consumeShare() {
+        shareFile.value = null
+        shareFiles.value = emptyList()
+    }
 
     private val toolboxApkPath: String
         get() = try {
@@ -167,6 +177,48 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
         } catch (_: Throwable) {
             "/data/app/${appContext.packageName}/base.apk"
         }
+
+    /** 先导出到应用私有目录，再发布到 MediaStore 下载集合，确保 QQ 等第三方应用可访问。 */
+    private fun exportAndPublish(version: BackupVersion): Result<Uri> {
+        val dir = java.io.File(appContext.filesDir, "exports").apply { mkdirs() }
+        val name = "${version.packageName}_${version.id}.tar.gz"
+        val local = java.io.File(dir, name)
+        val exported = repo.exportVersion(version.packageName, version.id, toolboxApkPath, local.absolutePath)
+        if (exported.isFailure) return Result.failure(exported.exceptionOrNull() ?: IllegalStateException("导出失败"))
+        return publishToDownloads(local, name)
+    }
+
+    private fun publishToDownloads(source: java.io.File, displayName: String): Result<Uri> {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/gzip")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/YeBackupToolkit")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = appContext.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return Result.failure(IllegalStateException("MediaStore 插入失败"))
+                appContext.contentResolver.openOutputStream(uri)?.use { out ->
+                    source.inputStream().use { input -> input.copyTo(out) }
+                } ?: return Result.failure(IllegalStateException("无法写入下载目录"))
+                val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                appContext.contentResolver.update(uri, done, null, null)
+                Result.success(uri)
+            } else {
+                val destDir = java.io.File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "YeBackupToolkit",
+                ).apply { mkdirs() }
+                val dest = java.io.File(destDir, displayName)
+                source.copyTo(dest, overwrite = true)
+                MediaScannerConnection.scanFile(appContext, arrayOf(dest.absolutePath), arrayOf("application/gzip"), null)
+                Result.success(Uri.fromFile(dest))
+            }
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
     fun askConfirm(req: ConfirmRequest) { confirm.value = req }
     fun dismissConfirm() { confirm.value = null }
 
@@ -248,14 +300,19 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
         val versions = allVersions().filter { (pkg, v) -> "$pkg|${v.id}" in keys }
         runTask("批量导出 ${versions.size} 个版本") {
             var ok = 0; var fail = 0
+            val uris = mutableListOf<String>()
             for ((i, v) in versions.withIndex()) {
                 if (job?.isActive == false) break
                 progress.value = progress.value + TaskProgress("batch_exp", "批量导出", "处理中", i, versions.size, v.second.appLabel)
-                val r = repo.exportVersion(v.second.packageName, v.second.id, toolboxApkPath)
-                if (r.isSuccess) ok++ else fail++
+                val r = exportAndPublish(v.second)
+                if (r.isSuccess) { ok++; uris.add(r.getOrThrow().toString()) } else fail++
             }
             clearVersionSelection()
             progress.value = progress.value.filter { it.id != "batch_exp" }
+            if (uris.isNotEmpty()) {
+                taskMessage.value = "导出完成，正在打开系统分享…"
+                shareFiles.value = uris
+            }
             showToast("导出完成：成功 $ok，失败 $fail · 文件在 Download/YeBackupToolkit")
         }
     }
@@ -294,17 +351,20 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
     }
 
     fun exportVersion(version: BackupVersion) = runTask("导出 ${version.appLabel}") {
-        val r = repo.exportVersion(version.packageName, version.id, toolboxApkPath)
-        showToast(r.fold({ "已导出到 $it（含工具箱自身）" }, { "导出失败：${it.message}" }))
+        val r = exportAndPublish(version)
+        showToast(r.fold(
+            { "已导出到 Download/YeBackupToolkit（含工具箱自身）" },
+            { "导出失败：${it.message}" },
+        ))
     }
 
     /** 一键导出并调用系统分享：包内已包含工具箱自身 APK 与数据。 */
     fun shareVersion(version: BackupVersion) = runTask("压缩并分享 ${version.appLabel}") {
-        val r = repo.exportVersion(version.packageName, version.id, toolboxApkPath)
+        val r = exportAndPublish(version)
         r.fold(
-            { path ->
+            { uri ->
                 taskMessage.value = "压缩完成，正在打开系统分享…"
-                shareFile.value = path
+                shareFiles.value = listOf(uri.toString())
                 showToast("已压缩完成，正在打开系统分享…")
             },
             { showToast("导出失败：${it.message}") },

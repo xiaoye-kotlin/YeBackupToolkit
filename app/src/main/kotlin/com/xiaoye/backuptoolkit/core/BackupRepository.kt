@@ -142,16 +142,15 @@ class BackupRepository(private val context: Context) {
      * 将某个版本打包导出到 /sdcard/Download/YeBackupToolkit/。
      * 包内同时包含「备份工具箱自己」的 APK 与私有数据，接收方可直接安装并导入。
      */
-    fun exportVersion(pkg: String, versionId: String, toolboxApkPath: String): Result<String> {
+    fun exportVersion(pkg: String, versionId: String, toolboxApkPath: String, outPath: String): Result<String> {
         val dir = versionDir(pkg, versionId)
         if (!RootShell.exists(dir)) return Result.failure(IllegalStateException("版本目录不存在"))
-        val outDir = "/sdcard/Download/YeBackupToolkit"
-        val out = "$outDir/${pkg}_$versionId.tar.gz"
+        val out = outPath
         val stage = "/data/local/tmp/yebt_export_${UUID.randomUUID().toString().take(8)}"
         val script = buildString {
             append("set -e\n")
             append("rm -rf ${RootShell.shQuote(stage)}\n")
-            append("mkdir -p ${RootShell.shQuote(stage)}/${RootShell.shQuote(versionId)} ${RootShell.shQuote(stage)}/Toolbox ${RootShell.shQuote(outDir)}\n")
+            append("mkdir -p ${RootShell.shQuote(stage)}/${RootShell.shQuote(versionId)} ${RootShell.shQuote(stage)}/Toolbox ${RootShell.shQuote(out.substringBeforeLast('/'))}\n")
             append("cp -a ${RootShell.shQuote(dir)}/. ${RootShell.shQuote(stage)}/${RootShell.shQuote(versionId)}/\n")
             append("cp -f ${RootShell.shQuote(toolboxApkPath)} ${RootShell.shQuote(stage)}/Toolbox/base.apk 2>/dev/null || true\n")
             append("tar --selinux -czpf ${RootShell.shQuote(stage)}/Toolbox/toolbox_data.tar.gz -C / data/user/0/${RootShell.shQuote(context.packageName)} 2>/dev/null || true\n")
