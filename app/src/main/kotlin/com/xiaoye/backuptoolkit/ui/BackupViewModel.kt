@@ -58,6 +58,8 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
     val activeTab = MutableStateFlow(0)
     val versionAppPkg = MutableStateFlow<String?>(null)
     val busy = MutableStateFlow(false)
+    val taskTitle = MutableStateFlow("")
+    val taskMessage = MutableStateFlow("")
     val freeSpace = MutableStateFlow(0L)
     val backupRoot = MutableStateFlow(repo.backupRoot)
     val backupOptions = MutableStateFlow(repo.backupOptions)
@@ -66,6 +68,7 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
         appContext.getSharedPreferences("yebt_prefs", Context.MODE_PRIVATE).getBoolean("dark_theme", false),
     )
     val toast = MutableStateFlow("")
+    val shareFile = MutableStateFlow<String?>(null)
     val confirm = MutableStateFlow<ConfirmRequest?>(null)
     val noteEditor = MutableStateFlow<BackupVersion?>(null)
     val compareText = MutableStateFlow("")
@@ -77,12 +80,14 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
     init {
         viewModelScope.launch(Dispatchers.IO) {
             rootInfo.value = RootShell.detect()
-            refresh()
+            refresh(silent = true)
         }
     }
 
-    fun refresh() = viewModelScope.launch(Dispatchers.IO) {
+    fun refresh(silent: Boolean = false): Job {
         loading.value = true
+        if (!silent) showToast("正在重新加载应用与版本…")
+        return viewModelScope.launch(Dispatchers.IO) {
         scanProgress.value = 0 to 0
         val list = scanner.scan { a, b -> scanProgress.value = a to b }
         apps.value = list
@@ -96,12 +101,17 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
         logs.value = repo.loadLogs()
         freeSpace.value = repo.freeSpaceBytes()
         loading.value = false
+        }
     }
 
-    fun recheckRoot() = viewModelScope.launch(Dispatchers.IO) {
-        rootInfo.value = RootShell.detect(force = true)
-        AidManager.refresh()
-        refresh()
+    fun recheckRoot() {
+        showToast("正在检测 root 权限…")
+        viewModelScope.launch(Dispatchers.IO) {
+            rootInfo.value = RootShell.detect(force = true)
+            AidManager.refresh()
+            refresh(silent = true)
+            showToast(if (rootInfo.value.available) "root 已就绪：${rootInfo.value.flavor}" else "仍未获取 root，请在 root 管理器授权")
+        }
     }
 
     fun visibleApps(): List<AppInfo> {
@@ -149,6 +159,14 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
 
     fun showToast(msg: String) { toast.value = msg }
     fun consumeToast() { toast.value = "" }
+    fun consumeShare() { shareFile.value = null }
+
+    private val toolboxApkPath: String
+        get() = try {
+            appContext.packageManager.getApplicationInfo(appContext.packageName, 0).sourceDir
+        } catch (_: Throwable) {
+            "/data/app/${appContext.packageName}/base.apk"
+        }
     fun askConfirm(req: ConfirmRequest) { confirm.value = req }
     fun dismissConfirm() { confirm.value = null }
 
@@ -164,10 +182,17 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
         val clean = path.trim().ifEmpty { BackupRepository.DEFAULT_ROOT }
         repo.backupRoot = clean
         backupRoot.value = repo.backupRoot
-        refresh()
+        refresh(silent = true)
     }
 
-    fun cancel() { job?.cancel(); busy.value = false; showToast("已请求取消当前任务") }
+    fun cancel() {
+        job?.cancel()
+        busy.value = false
+        taskTitle.value = ""
+        taskMessage.value = ""
+        progress.value = progress.value.filter { !it.running }
+        showToast("已请求取消，正在停止当前任务…")
+    }
 
     fun backupSelected(note: String) {
         val pkgs = selectedApps.value.toList()
@@ -181,7 +206,7 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
                 val r = backupEngine.backup(pkg, note, backupOptions.value, ::updateProgress) { job?.isActive != false }
                 if (r.isSuccess) ok++ else fail++
             }
-            refresh()
+            refresh(silent = true)
             progress.value = progress.value.filter { it.id != "batch" }
             showToast("备份完成：成功 $ok，失败 $fail")
         }
@@ -190,7 +215,7 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
     fun restoreVersion(version: BackupVersion, options: RestoreOptions = restoreOptions.value) {
         runTask("恢复 ${version.appLabel}") {
             val r = restoreEngine.restore(version, options, ::updateProgress) { job?.isActive != false }
-            refresh()
+            refresh(silent = true)
             if (r.isSuccess) showToast("已恢复 ${version.appLabel} 的版本 ${version.id}" +
                 if (r.getOrThrow().isNotBlank()) "\n${r.getOrThrow()}" else "")
             else showToast("恢复失败：${r.exceptionOrNull()?.message}")
@@ -210,7 +235,7 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
                 if (r.isSuccess) ok++ else fail++
             }
             clearVersionSelection()
-            refresh()
+            refresh(silent = true)
             progress.value = progress.value.filter { it.id != "batch_rs" }
             showToast("恢复完成：成功 $ok，失败 $fail")
         }
@@ -225,7 +250,7 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
             showToast("备注已保存")
         } else showToast("备注保存失败")
         noteEditor.value = null
-        refresh()
+        refresh(silent = true)
     }
 
     fun deleteVersion(version: BackupVersion) {
@@ -234,9 +259,10 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
             summary = "将永久删除 ${version.appLabel} 的版本 ${version.id}（${repo.fmtSize(version.totalBytes)}），无法撤销。",
             confirmText = "删除", destructive = true,
         ) {
+            showToast("正在删除版本 ${version.id}…")
             if (repo.deleteVersion(version.packageName, version.id)) showToast("已删除版本 ${version.id}")
             else showToast("删除失败")
-            refresh()
+            refresh(silent = true)
         })
     }
 
@@ -248,36 +274,65 @@ class BackupViewModel(private val appContext: Context) : ViewModel() {
         else "版本 ${other.id}  →  ${version.id}\n\n" + repo.compare(other, version)
     }
 
-    fun exportVersion(version: BackupVersion) = viewModelScope.launch(Dispatchers.IO) {
-        val r = repo.exportVersion(version.packageName, version.id)
-        showToast(r.fold({ "已导出到 $it" }, { "导出失败：${it.message}" }))
+    fun exportVersion(version: BackupVersion) = runTask("导出 ${version.appLabel}") {
+        val r = repo.exportVersion(version.packageName, version.id, toolboxApkPath)
+        showToast(r.fold({ "已导出到 $it（含工具箱自身）" }, { "导出失败：${it.message}" }))
     }
 
-    fun importVersion(path: String) = viewModelScope.launch(Dispatchers.IO) {
+    /** 一键导出并调用系统分享：包内已包含工具箱自身 APK 与数据。 */
+    fun shareVersion(version: BackupVersion) = runTask("压缩并分享 ${version.appLabel}") {
+        val r = repo.exportVersion(version.packageName, version.id, toolboxApkPath)
+        r.fold(
+            { path ->
+                taskMessage.value = "压缩完成，正在打开系统分享…"
+                shareFile.value = path
+                showToast("已压缩完成，正在打开系统分享…")
+            },
+            { showToast("导出失败：${it.message}") },
+        )
+    }
+
+    fun importVersion(path: String) = runTask("导入备份包") {
         val r = repo.importVersion(path)
         showToast(r.fold({ "已导入版本 ${it.id}" }, { "导入失败：${it.message}" }))
-        refresh()
+        refresh(silent = true)
     }
 
-    fun previewExtra(pkg: String) = viewModelScope.launch(Dispatchers.IO) {
-        val app = apps.value.firstOrNull { it.packageName == pkg } ?: return@launch
-        val plan = PathDiscovery.plan(pkg, app.uid, backupOptions.value, repo.backupRoot)
-        extraPreviewPkg.value = pkg
-        extraPreview.value = plan.extra
+    fun previewExtra(pkg: String) {
+        if (busy.value) { showToast("请等待当前任务完成"); return }
+        showToast("正在扫描 $pkg 的关联目录…")
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = apps.value.firstOrNull { it.packageName == pkg } ?: return@launch
+            val plan = PathDiscovery.plan(pkg, app.uid, backupOptions.value, repo.backupRoot)
+            extraPreviewPkg.value = pkg
+            extraPreview.value = plan.extra
+            showToast(if (plan.extra.isEmpty()) "未发现额外关联目录" else "发现 ${plan.extra.size} 个关联目录")
+        }
     }
 
     private fun updateProgress(p: TaskProgress) {
         progress.value = progress.value.filter { it.id != p.id } + p
+        taskTitle.value = p.title
+        taskMessage.value = if (p.message.isNotBlank()) {
+            if (p.total > 0) "${p.message} · ${p.current}/${p.total}" else p.message
+        } else p.stage
     }
 
     private fun runTask(title: String, block: suspend () -> Unit) {
-        if (busy.value) { showToast("已有任务正在执行"); return }
+        if (busy.value) { showToast("已有任务正在执行，请稍候"); return }
+        // 点击立即反馈：进入忙碌态 + 顶部动画进度条 + Snackbar
+        busy.value = true
+        taskTitle.value = title
+        taskMessage.value = "正在准备…"
+        progress.value = listOf(TaskProgress("preparing", title, "准备中", 0, 0, "正在准备…", running = true))
+        showToast("$title 已开始")
         job = viewModelScope.launch(Dispatchers.IO) {
-            busy.value = true
             try { block() }
-            catch (t: Throwable) { showToast("$title 异常：${t.message}") }
+            catch (t: Throwable) { showToast("$title 异常：${t.message ?: t.toString()}") }
             finally {
                 busy.value = false
+                taskTitle.value = ""
+                taskMessage.value = ""
                 progress.value = progress.value.filter { !it.running }
             }
         }

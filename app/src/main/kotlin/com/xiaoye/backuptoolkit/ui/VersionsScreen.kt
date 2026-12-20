@@ -99,6 +99,7 @@ fun VersionsScreen(vm: BackupViewModel, onPickImport: () -> Unit) {
                             index = index,
                             onCheck = { vm.toggleVersion("$pkg|${v.id}") },
                             onRestore = { pendingRestore = v },
+                            onShare = { vm.shareVersion(v) },
                             onMore = { moreVersion = v },
                         )
                     }
@@ -142,6 +143,8 @@ fun VersionsScreen(vm: BackupViewModel, onPickImport: () -> Unit) {
             YeButton("删除", { moreVersion = null; vm.deleteVersion(v) },
                 style = YeButtonStyle.DangerGhost, modifier = Modifier.weight(1f))
         }
+        Spacer(Modifier.height(8.dp))
+        YeButton("一键压缩并分享（含工具箱）", { moreVersion = null; vm.shareVersion(v) }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
         YeButton("关闭", { close() }, style = YeButtonStyle.Ghost, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
@@ -225,6 +228,7 @@ private fun VersionCard(
     index: Int,
     onCheck: () -> Unit,
     onRestore: () -> Unit,
+    onShare: () -> Unit,
     onMore: () -> Unit,
 ) {
     val cs = YeTheme.colors
@@ -259,6 +263,8 @@ private fun VersionCard(
                 YeTag("${version.entryCount} 项", cs.surfaceContainer, cs.onSurfaceSecondary)
                 Spacer(Modifier.weight(1f))
                 MiniAction("恢复", primary = true) { onRestore() }
+                Spacer(Modifier.width(6.dp))
+                MiniAction("分享") { onShare() }
                 Spacer(Modifier.width(6.dp))
                 MiniAction("更多") { onMore() }
             }

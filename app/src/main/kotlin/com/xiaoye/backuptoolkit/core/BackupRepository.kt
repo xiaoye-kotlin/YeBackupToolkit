@@ -138,18 +138,34 @@ class BackupRepository(private val context: Context) {
         return r.output.toLongOrNull() ?: 0
     }
 
-    /** 将某个版本打包导出到 /sdcard/Download/YeBackupToolkit/，便于跨设备迁移。 */
-    fun exportVersion(pkg: String, versionId: String): Result<String> {
+    /**
+     * 将某个版本打包导出到 /sdcard/Download/YeBackupToolkit/。
+     * 包内同时包含「备份工具箱自己」的 APK 与私有数据，接收方可直接安装并导入。
+     */
+    fun exportVersion(pkg: String, versionId: String, toolboxApkPath: String): Result<String> {
         val dir = versionDir(pkg, versionId)
         if (!RootShell.exists(dir)) return Result.failure(IllegalStateException("版本目录不存在"))
         val outDir = "/sdcard/Download/YeBackupToolkit"
         val out = "$outDir/${pkg}_$versionId.tar.gz"
-        val r = RootShell.runScript(
-            "mkdir -p ${RootShell.shQuote(outDir)}\n" +
-                "tar -czpf ${RootShell.shQuote(out)} -C ${RootShell.shQuote(appDir(pkg))} ${RootShell.shQuote(versionId)} 2>&1\n" +
-                "test -s ${RootShell.shQuote(out)}\n",
-            timeoutMs = 600_000L,
-        )
+        val stage = "/data/local/tmp/yebt_export_${UUID.randomUUID().toString().take(8)}"
+        val script = buildString {
+            append("set -e\n")
+            append("rm -rf ${RootShell.shQuote(stage)}\n")
+            append("mkdir -p ${RootShell.shQuote(stage)}/${RootShell.shQuote(versionId)} ${RootShell.shQuote(stage)}/Toolbox ${RootShell.shQuote(outDir)}\n")
+            append("cp -a ${RootShell.shQuote(dir)}/. ${RootShell.shQuote(stage)}/${RootShell.shQuote(versionId)}/\n")
+            append("cp -f ${RootShell.shQuote(toolboxApkPath)} ${RootShell.shQuote(stage)}/Toolbox/base.apk 2>/dev/null || true\n")
+            append("tar --selinux -czpf ${RootShell.shQuote(stage)}/Toolbox/toolbox_data.tar.gz -C / data/user/0/${RootShell.shQuote(context.packageName)} 2>/dev/null || true\n")
+            val info = "${RootShell.shQuote(stage)}/Toolbox/info.txt"
+            append("echo 'YeBackupToolkit 自包含备份包' > $info\n")
+            append("echo '目标应用：$pkg' >> $info\n")
+            append("echo '版本：$versionId' >> $info\n")
+            append("echo '导出时间：' >> $info; date >> $info\n")
+            append("echo '工具箱包名：${context.packageName}' >> $info\n")
+            append("tar -czpf ${RootShell.shQuote(out)} -C ${RootShell.shQuote(stage)} . 2>&1\n")
+            append("rm -rf ${RootShell.shQuote(stage)}\n")
+            append("test -s ${RootShell.shQuote(out)}\n")
+        }
+        val r = RootShell.runScript(script, timeoutMs = 600_000L)
         return if (r.ok) Result.success(out)
         else Result.failure(IllegalStateException(r.stderr.ifBlank { r.stdout }.takeLast(800)))
     }
@@ -166,9 +182,10 @@ class BackupRepository(private val context: Context) {
         if (!r.ok || "IMPORT_OK" !in r.stdout) {
             return Result.failure(IllegalStateException(r.stderr.ifBlank { r.stdout }.takeLast(800)))
         }
-        val idDir = RootShell.run("ls -d ${RootShell.shQuote(tmp)}/* 2>/dev/null | head -1").output
+        val manifestPath = RootShell.run("find ${RootShell.shQuote(tmp)} -name manifest.json 2>/dev/null | head -1").output
+        if (manifestPath.isBlank()) return Result.failure(IllegalStateException("导入包中未找到备份版本 manifest.json"))
+        val idDir = manifestPath.substringBeforeLast('/')
         val id = idDir.substringAfterLast('/')
-        val manifestPath = "$idDir/manifest.json"
         val json = RootShell.readText(manifestPath)
             ?: return Result.failure(IllegalStateException("导入包缺少 manifest.json"))
         val version = runCatching { BackupVersion.from(JSONObject(json)) }.getOrElse {
