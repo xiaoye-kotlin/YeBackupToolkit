@@ -187,9 +187,23 @@ class BackupRepository(private val context: Context) {
         val id = idDir.substringAfterLast('/')
         val json = RootShell.readText(manifestPath)
             ?: return Result.failure(IllegalStateException("导入包缺少 manifest.json"))
-        val version = runCatching { BackupVersion.from(JSONObject(json)) }.getOrElse {
+        // 备份时写入的是 {"format":..., "version":{...}}，兼容旧版直接以版本对象为根的清单
+        val root = runCatching { JSONObject(json) }.getOrElse {
+            return Result.failure(IllegalStateException("manifest.json 解析失败：${it.message}"))
+        }
+        val versionObj = root.optJSONObject("version") ?: root
+        var version = runCatching { BackupVersion.from(versionObj) }.getOrElse {
             return Result.failure(it)
         }.copy(id = id)
+        if (version.packageName.isBlank()) {
+            val info = RootShell.readText("$tmp/Toolbox/info.txt") ?: ""
+            val fromInfo = info.lineSequence().firstOrNull { it.startsWith("目标应用：") }
+                ?.removePrefix("目标应用：")?.trim().orEmpty()
+            version = version.copy(packageName = fromInfo)
+        }
+        if (version.packageName.isBlank()) {
+            return Result.failure(IllegalStateException("导入包无法识别目标应用，请确认是本工具导出的备份包"))
+        }
         ensureRoot()
         val target = versionDir(version.packageName, id)
         val move = RootShell.runScript(
